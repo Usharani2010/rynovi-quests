@@ -9,14 +9,26 @@ from pydantic import BaseModel, HttpUrl, Field, ValidationError, field_validator
 
 
 class JobPosting(BaseModel):
-    # TODO 2.1 · Add these fields:
-    #   title: str
-    #   company: str
-    #   url: HttpUrl
-    #   salary_lpa: a float or None, default None, and it can't be negative (hint: Field(default=None, ge=0))
-    #   remote: bool, default False
-    #   location: str or None, default None
-    pass
+    title: str
+    company: str
+    url: HttpUrl
+    salary_lpa: float | None = Field(default=None,ge=0)
+    remote: bool = False 
+    location: str | None = None
+
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, title: str) -> str:
+        cleaned_title= " ".join(title.split())
+        if not cleaned_title:
+            raise ValueError("title can't be empty")
+        return cleaned_title
+
+    @model_validator(mode="after")
+    def job_location_validator(self):
+        if not self.remote and not self.location:
+            raise ValueError("location is required for on-site jobs")
+        return self
 
     # TODO 2.2 · Clean up the title with a @field_validator("title"):
     #   strip spaces at both ends and squash repeated spaces inside ("  ML   Engineer " -> "ML Engineer").
@@ -28,6 +40,16 @@ class JobPosting(BaseModel):
 
 
 def parse_postings(raw: list[dict]) -> tuple[list[JobPosting], list[str]]:
+    valid_postings = []
+    errors=[]
+    for index, posting in enumerate(raw):
+        try:
+            res = JobPosting.model_validate(posting)
+            valid_postings.append(res)
+        except ValidationError as e:
+            error_record= f"record {index}: {e.errors()[0]["loc"][0]}: {e.errors()[0]["msg"]}" if e.errors()[0]["loc"] else f"record {index}: posting: {e.errors()[0]["msg"]}"
+            errors.append(error_record)
+    return (valid_postings, errors)
     """TODO 2.4 · Validate every record.
 
     Return (valid_postings, errors). For each bad record add ONE error string, using the first error
@@ -35,4 +57,3 @@ def parse_postings(raw: list[dict]) -> tuple[list[JobPosting], list[str]]:
     e.g. "record 3: url: Input should be a valid URL, relative URL without a base"
     (index starts at 0; field is the first item of the error's "loc", or "posting" if loc is empty)
     """
-    raise NotImplementedError
