@@ -26,6 +26,18 @@ class PermanentError(Exception):
 
 
 def call_with_retry(fn: Callable[[], T], attempts: int = 4, base_delay: float = 0.5, sleep: Callable[[float], None] = time.sleep) -> T:
+
+    for i in range(attempts):
+        try:
+            return fn()
+        except TransientError as e:
+            if i ==attempts-1:
+                raise e
+            delay= base_delay*2**i
+            log.warning("attempt %d failed: %s; retrying in %.1fs", i+1, str(e), delay)
+            sleep(delay)
+        except PermanentError as e:
+            raise e
     """Call fn() up to `attempts` times.
 
     TODO 4.1 · Retry with exponential backoff: wait base_delay, then 2x, then 4x... between tries,
@@ -35,4 +47,3 @@ def call_with_retry(fn: Callable[[], T], attempts: int = 4, base_delay: float = 
     TODO 4.3 · Before each wait, log a warning exactly like:
               log.warning("attempt %d failed: %s; retrying in %.1fs", attempt_number, error, delay)
     """
-    raise NotImplementedError
